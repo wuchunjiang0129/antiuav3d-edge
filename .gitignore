@@ -1,0 +1,47 @@
+# Large datasets & archives (do NOT push 25 GB AntiUAV3D.zip!)
+data/
+*.zip
+*.tar
+*.tar.gz
+
+# Model weights & compiled NPU binaries
+checkpoints/
+*.pth
+*.pt
+*.onnx
+*.rknn
+*.engine
+*.wts
+*.npz
+
+# Experiment outputs, logs, frames & media
+outputs/
+**/outputs/
+**/viewer_export/
+deploy_rk3588/web_viewer/data/
+deploy_rk3588/e2e_*.json
+deploy_rk3588/pc_smoke.json
+deploy_rk3588/models/*.rknn*
+deploy_rk3588/models/*.onnx
+*.mp4
+*.avi
+*.mov
+*.log
+*.tmp
+
+# Python caches & virtual environments
+__pycache__/
+*.py[cod]
+.venv*/
+.pytest_cache/
+mpl/
+fontlist-*.json
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+
+# Third-party official AntiUAV3D repo (clone separately)
+upstream/
+

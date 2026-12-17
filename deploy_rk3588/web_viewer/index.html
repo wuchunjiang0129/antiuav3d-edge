@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RK3588 端侧 3D 感知实测可视化</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top KPI Header Bar -->
+    <header class="topbar">
+      <div class="topbar-brand">
+        <div class="brand-title-row">
+          <span class="status-dot" id="statusDot" title="数据连接状态"></span>
+          <h1 class="brand-title">RK3588 端侧 3D 感知实测可视化 <span class="brand-sub">(YOLO + LightFC + ROI-LightRAD + Dynamic-RAD)</span></h1>
+        </div>
+        <div class="meta-strip">
+          <div class="mode-switcher" role="tablist" aria-label="数据源模式">
+            <button type="button" class="mode-tab active" id="btnModeReplay" role="tab" aria-selected="true">📼 150帧回放</button>
+            <button type="button" class="mode-tab" id="btnModeLive" role="tab" aria-selected="false">📷 实时相机 (RK3588)</button>
+          </div>
+          <div class="live-controls hidden" id="liveControls">
+            <span class="live-pill connecting" id="liveStatusPill"><i class="live-pulse"></i><span id="livePillText">● LIVE</span></span>
+            <button type="button" class="btn-live-reset" id="btnLiveReset" title="触发 RK3588 立即 YOLO 重检测并重置 ESKF">🔄 重新锁定目标</button>
+          </div>
+          <span class="meta-chip" id="metaSource">数据源: 加载中…</span>
+          <span class="meta-chip" id="metaBackend">后端: --</span>
+          <span class="meta-chip" id="metaFrames">帧数: --</span>
+          <button type="button" class="btn-ghost btn-reload" id="btnReload" title="重新加载 viewer_trace.json">↻ 刷新数据</button>
+        </div>
+      </div>
+
+      <div class="kpi-strip" id="kpiStrip">
+        <div class="kpi-card kpi-emerald">
+          <span class="kpi-label">Track-Only FPS</span>
+          <span class="kpi-value mono" id="kpiTrackFps">--</span>
+        </div>
+        <div class="kpi-card kpi-cyan">
+          <span class="kpi-label">Effective FPS</span>
+          <span class="kpi-value mono" id="kpiEffFps">--</span>
+        </div>
+        <div class="kpi-card kpi-teal">
+          <span class="kpi-label">ROI Prep P50</span>
+          <span class="kpi-value mono" id="kpiRoiP50">--<small>ms</small></span>
+        </div>
+        <div class="kpi-card kpi-violet">
+          <span class="kpi-label">NPU Pose P50</span>
+          <span class="kpi-value mono" id="kpiPoseP50">--<small>ms</small></span>
+        </div>
+        <div class="kpi-card kpi-blue">
+          <span class="kpi-label">ESKF P50</span>
+          <span class="kpi-value mono" id="kpiEskfP50">--<small>ms</small></span>
+        </div>
+        <div class="kpi-card kpi-speedup hidden" id="kpiSpeedupCard">
+          <span class="kpi-label">优化提速 (Before → After)</span>
+          <span class="kpi-value mono" id="kpiSpeedupBadge">--</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Optional Before vs After RK3588 Speedup Banner -->
+    <section class="speedup-banner hidden" id="beforeAfterBanner" aria-label="RK3588 端侧优化前后对比">
+      <div class="ba-side ba-before">
+        <div class="ba-tag">BEFORE</div>
+        <div class="ba-info">
+          <div class="ba-label" id="baBeforeLabel">优化前</div>
+          <div class="ba-metrics mono" id="baBeforeMetrics">--</div>
+        </div>
+      </div>
+
+      <div class="ba-center">
+        <div class="ba-arrow-track">
+          <span class="ba-pill ba-pill-roi" id="baRoiSpeedup">ROI --×</span>
+          <span class="ba-pill ba-pill-fps" id="baFpsSpeedup">FPS --×</span>
+          <span class="ba-pill ba-pill-total" id="baTotalDelta">耗时 --%</span>
+        </div>
+      </div>
+
+      <div class="ba-side ba-after">
+        <div class="ba-tag ba-tag-after">AFTER</div>
+        <div class="ba-info">
+          <div class="ba-label" id="baAfterLabel">优化后</div>
+          <div class="ba-metrics mono" id="baAfterMetrics">--</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main 65% / 35% Workspace -->
+    <main class="workspace">
+      <!-- Left 65%: Main Video Viewport + Transport -->
+      <section class="panel video-panel">
+        <div class="panel-header">
+          <div class="panel-title-group">
+            <span class="panel-title">实测视频与 3D 姿态投影</span>
+            <span class="mode-badge mode-lightfc" id="modeBadge">--</span>
+            <span class="frame-counter mono" id="frameCounter">Frame 000 / 000</span>
+          </div>
+
+          <div class="overlay-toggles">
+            <label class="toggle-chip">
+              <input type="checkbox" id="chkBbox" checked />
+              <span>2D 跟踪框</span>
+            </label>
+            <label class="toggle-chip">
+              <input type="checkbox" id="chkBearing" checked />
+              <span>3D 视线向量 (光轴 → 目标)</span>
+            </label>
+            <label class="toggle-chip">
+              <input type="checkbox" id="chkAxes" checked />
+              <span>显式 3D Body Frame 三轴</span>
+            </label>
+            <label class="toggle-chip">
+              <input type="checkbox" id="chkHud" checked />
+              <span>画面 HUD 数值</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="video-stage" id="videoStage">
+          <canvas id="videoCanvas"></canvas>
+          <div class="stage-overlay" id="stageOverlay">
+            <div class="stage-message-box">
+              <div class="spinner" id="loadingSpinner"></div>
+              <div class="stage-message-title" id="stageMsgTitle">正在加载 RK3588 遥测数据…</div>
+              <div class="stage-message-detail mono" id="stageMsgDetail">请求 /viewer_trace.json</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Playback Transport Bar (Replay Mode) -->
+        <div class="transport-bar" id="transportBar">
+          <div class="transport-controls">
+            <button type="button" class="btn-icon" id="btnFirst" title="首帧 (Home)">⏮</button>
+            <button type="button" class="btn-icon" id="btnPrev" title="上一帧 (←)">◀</button>
+            <button type="button" class="btn-play" id="btnPlay" title="播放 / 暂停 (Space)">
+              <span id="playIcon">▶</span>
+              <span id="playText">播放</span>
+            </button>
+            <button type="button" class="btn-icon" id="btnNext" title="下一帧 (→)">▶</button>
+            <button type="button" class="btn-icon" id="btnLast" title="末帧 (End)">⏭</button>
+
+            <div class="speed-group" role="group" aria-label="播放倍速">
+              <button type="button" class="btn-speed" data-speed="0.25">0.25×</button>
+              <button type="button" class="btn-speed" data-speed="0.5">0.5×</button>
+              <button type="button" class="btn-speed active" data-speed="1">1×</button>
+              <button type="button" class="btn-speed" data-speed="2">2×</button>
+            </div>
+
+            <label class="loop-toggle" title="循环播放">
+              <input type="checkbox" id="chkLoop" checked />
+              <span>循环</span>
+            </label>
+          </div>
+
+          <div class="scrubber-wrap">
+            <div class="scrubber-track-container">
+              <canvas id="scrubberTicksCanvas" class="scrubber-ticks"></canvas>
+              <input type="range" id="frameSlider" class="frame-slider" min="0" max="0" value="0" step="1" aria-label="帧进度条" />
+            </div>
+            <div class="scrubber-meta mono">
+              <span id="scrubberTime">0.00s / 0.00s</span>
+              <span class="scrubber-hint">Space 播放 · ←/→ 单帧</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Live Stream Footer Bar (Live Camera Mode) -->
+        <div class="live-footer-bar hidden" id="liveFooterBar">
+          <div class="live-footer-left">
+            <span class="live-pill live-pill-sm connecting" id="liveFooterPill"><i class="live-pulse"></i><span>LIVE STREAM</span></span>
+            <span class="live-footer-stat mono" id="liveSeqStat">SEQ #--</span>
+            <span class="live-footer-stat mono" id="liveUiHzStat">UI -- Hz</span>
+            <span class="live-footer-stat mono" id="liveHistStat">滚动窗口 0 / 150</span>
+          </div>
+          <div class="live-footer-right">
+            <span class="live-reset-msg" id="liveResetMsg"></span>
+            <button type="button" class="btn-live-reset btn-live-reset-sm" id="btnLiveResetFooter">🔄 重新锁定目标</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right 35%: Telemetry & 3D Panels -->
+      <aside class="side-column">
+        <!-- Panel A: Interactive 3D Bearing Unit Sphere (S^2) + Body Frame Attitude Cube -->
+        <section class="panel panel-3d">
+          <div class="panel-header">
+            <div class="panel-title-group">
+              <span class="panel-title">3D 视线单位球 (S²) &amp; 机体姿态</span>
+              <span class="sub-hint">拖拽旋转</span>
+            </div>
+            <div class="panel-actions">
+              <span class="axis-legend">
+                <i class="dot dot-x"></i>X
+                <i class="dot dot-y"></i>Y
+                <i class="dot dot-z"></i>Z
+              </span>
+              <button type="button" class="btn-mini" id="btnResetView">重置视角</button>
+            </div>
+          </div>
+          <div class="canvas-box canvas-3d-box" id="sphereBox">
+            <canvas id="sphereCanvas"></canvas>
+          </div>
+        </section>
+
+        <!-- Panel B: Per-Frame Stage Latency Stacked Bar + P50 Breakdown -->
+        <section class="panel panel-latency">
+          <div class="panel-header">
+            <div class="panel-title-group">
+              <span class="panel-title">单帧阶段耗时 &amp; P50 分布</span>
+            </div>
+            <span class="budget-badge mono" id="latencyBudgetBadge">-- ms</span>
+          </div>
+          <div class="canvas-box canvas-latency-box" id="latencyBox">
+            <canvas id="latencyCanvas"></canvas>
+          </div>
+          <div class="latency-table mono" id="latencyTable">
+            <div class="lat-row lat-head">
+              <span>阶段</span>
+              <span>当前帧</span>
+              <span>P50</span>
+              <span>P95</span>
+            </div>
+            <div class="lat-row" data-stage="lightfc">
+              <span><i class="swatch sw-lightfc"></i>LightFC</span>
+              <span id="latCurLightfc">--</span>
+              <span id="latP50Lightfc">--</span>
+              <span id="latP95Lightfc">--</span>
+            </div>
+            <div class="lat-row" data-stage="roi_prep">
+              <span><i class="swatch sw-roi"></i>ROI Prep</span>
+              <span id="latCurRoi">--</span>
+              <span id="latP50Roi">--</span>
+              <span id="latP95Roi">--</span>
+            </div>
+            <div class="lat-row" data-stage="pose">
+              <span><i class="swatch sw-pose"></i>C_v2.rknn</span>
+              <span id="latCurPose">--</span>
+              <span id="latP50Pose">--</span>
+              <span id="latP95Pose">--</span>
+            </div>
+            <div class="lat-row" data-stage="eskf">
+              <span><i class="swatch sw-eskf"></i>ESKF</span>
+              <span id="latCurEskf">--</span>
+              <span id="latP50Eskf">--</span>
+              <span id="latP95Eskf">--</span>
+            </div>
+            <div class="lat-row" data-stage="yolo">
+              <span><i class="swatch sw-yolo"></i>YOLO</span>
+              <span id="latCurYolo">--</span>
+              <span id="latP50Yolo">--</span>
+              <span id="latP95Yolo">--</span>
+            </div>
+            <div class="lat-row lat-total" data-stage="total">
+              <span>Total</span>
+              <span id="latCurTotal">--</span>
+              <span id="latP50Total">--</span>
+              <span id="latP95Total">--</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Panel C: Numeric Telemetry Grid -->
+        <section class="panel panel-telemetry">
+          <div class="panel-header">
+            <div class="panel-title-group">
+              <span class="panel-title">实时遥测状态</span>
+            </div>
+            <div class="flag-group">
+              <span class="flag-pill" id="flagInit">INIT</span>
+              <span class="flag-pill" id="flagCoast">TRACK</span>
+            </div>
+          </div>
+          <div class="telemetry-grid mono">
+            <div class="tele-card">
+              <div class="tele-label">相机系位置 p_cam (m)</div>
+              <div class="tele-tri">
+                <span><em class="c-x">X</em> <strong id="valPx">--</strong></span>
+                <span><em class="c-y">Y</em> <strong id="valPy">--</strong></span>
+                <span><em class="c-z">Z</em> <strong id="valPz">--</strong></span>
+              </div>
+            </div>
+
+            <div class="tele-card">
+              <div class="tele-label">视线单位向量 b_cam (R, D, F) <small id="valBNorm">‖b‖=--</small></div>
+              <div class="tele-tri">
+                <span><em>R</em> <strong id="valBx">--</strong></span>
+                <span><em>D</em> <strong id="valBy">--</strong></span>
+                <span><em>F</em> <strong id="valBz">--</strong></span>
+              </div>
+            </div>
+
+            <div class="tele-card">
+              <div class="tele-label">深度对比 Depth Z (m)</div>
+              <div class="tele-pair">
+                <span><em>Raw RAD</em> <strong id="valRawZ" class="c-muted">--</strong></span>
+                <span><em>Dynamic-RAD</em> <strong id="valFiltZ" class="c-cyan">--</strong></span>
+                <span><em>ΔZ</em> <strong id="valDeltaZ">--</strong></span>
+              </div>
+            </div>
+
+            <div class="tele-card tele-card-wide">
+              <div class="tele-label">姿态角 R / P / Y (°) — Filtered vs Raw</div>
+              <div class="tele-rpy-grid">
+                <div class="rpy-col">
+                  <span class="rpy-name c-roll">Roll</span>
+                  <strong id="valFiltR">--</strong>
+                  <small id="valRawR">Raw --</small>
+                </div>
+                <div class="rpy-col">
+                  <span class="rpy-name c-pitch">Pitch</span>
+                  <strong id="valFiltP">--</strong>
+                  <small id="valRawP">Raw --</small>
+                </div>
+                <div class="rpy-col">
+                  <span class="rpy-name c-yaw">Yaw</span>
+                  <strong id="valFiltY">--</strong>
+                  <small id="valRawY">Raw --</small>
+                </div>
+              </div>
+            </div>
+
+            <div class="tele-card">
+              <div class="tele-label">机体系速度 v_body (m/s)</div>
+              <div class="tele-tri">
+                <span><em>vx</em> <strong id="valVx">--</strong></span>
+                <span><em>vy</em> <strong id="valVy">--</strong></span>
+                <span><em>vz</em> <strong id="valVz">--</strong></span>
+              </div>
+            </div>
+
+            <div class="tele-card">
+              <div class="tele-label">机体角速度 ω_body (rad/s)</div>
+              <div class="tele-tri">
+                <span><em>ωx</em> <strong id="valWx">--</strong></span>
+                <span><em>ωy</em> <strong id="valWy">--</strong></span>
+                <span><em>ωz</em> <strong id="valWz">--</strong></span>
+              </div>
+            </div>
+          </div>
+        </section>
+      </aside>
+    </main>
+
+    <!-- Bottom Synchronized Telemetry Charts (Full Width) -->
+    <section class="charts-row">
+      <div class="panel chart-panel">
+        <div class="panel-header">
+          <div class="panel-title-group">
+            <span class="panel-title">深度时序曲线 — Depth (m)</span>
+            <span class="chart-legend">
+              <span class="leg-item"><i class="leg-line leg-dashed"></i>Raw RAD</span>
+              <span class="leg-item"><i class="leg-line leg-cyan"></i>Dynamic-RAD Filtered</span>
+              <span class="leg-item"><i class="leg-tick leg-amber"></i>YOLO_VERIFY</span>
+            </span>
+          </div>
+          <span class="chart-readout mono" id="depthChartReadout">点击或拖拽曲线跳转帧</span>
+        </div>
+        <div class="canvas-box canvas-chart-box" id="depthChartBox">
+          <canvas id="depthChartCanvas"></canvas>
+        </div>
+      </div>
+
+      <div class="panel chart-panel">
+        <div class="panel-header">
+          <div class="panel-title-group">
+            <span class="panel-title">姿态角时序曲线 — Roll / Pitch / Yaw (°)</span>
+            <span class="chart-legend">
+              <span class="leg-item"><i class="leg-line leg-roll"></i>Roll</span>
+              <span class="leg-item"><i class="leg-line leg-pitch"></i>Pitch</span>
+              <span class="leg-item"><i class="leg-line leg-yaw"></i>Yaw</span>
+              <span class="leg-item"><i class="leg-dot"></i>Raw 散点</span>
+              <span class="leg-item"><i class="leg-tick leg-amber"></i>YOLO_VERIFY</span>
+            </span>
+          </div>
+          <span class="chart-readout mono" id="rpyChartReadout">点击或拖拽曲线跳转帧</span>
+        </div>
+        <div class="canvas-box canvas-chart-box" id="rpyChartBox">
+          <canvas id="rpyChartCanvas"></canvas>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

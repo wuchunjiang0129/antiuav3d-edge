@@ -1,0 +1,10 @@
+{
+  "dtype": "float32",
+  "inputs": [["roi",[1,3,128,128]],["metadata",[1,5]]],
+  "outputs": [["roll_24",[1,24]],["pitch_24",[1,24]],["yaw_24",[1,24]],["delta_logsigma",[1,2]]],
+  "roi": "BGR NCHW, rectified center (u_c,v_c), rectified pixel widths w,h. step=max(1.0,max(w,h)/112.0), square side 128*step. BORDER_REPLICATE, INTER_AREA for step>1 else INTER_LINEAR. (bgr_float32-120.0)/64.0",
+  "metadata": ["(u_c-cx)/fx","(v_c-cy)/fy","ln(max(w,1)/40)","ln(max(h,1)/40)","z_nom=0.47*fx/max(w,1)"],
+  "angles": "Each axis has 12 logits then 12 residuals in radians",
+  "delta_logsigma": ["delta_z_m","log_sigma_depth"],
+  "observation": "center_uv=(u_c,v_c), depth_z=z_nom+delta_z_m, log_sigma_depth, roll_24, pitch_24, yaw_24, fx,fy,cx,cy. Omit lwh, box_wh_px and z_geo."
+}

@@ -1,0 +1,19 @@
+# Camera calibration synced from RK3588 web_calib session 20261216_220849
+session_id: "20261216_220849"
+timestamp: "2026-12-16 22:11:43"
+rk3588_host: "192.168.1.131"
+device: "/dev/video11"
+image_size: [1280, 720]   # [width, height]
+rotation_deg: 180
+rms_px: 0.3788
+camera_model: "pinhole"
+distortion_model: "radtan"
+intrinsics:
+  fx: 467.220414
+  fy: 467.478183
+  cx: 632.230138
+  cy: 337.805174
+dist_coeffs: [0.057186, -0.069084, 0.000892, -0.00235, 0.015335]
+fov_deg:
+  horizontal: 107.74
+  vertical: 75.20
