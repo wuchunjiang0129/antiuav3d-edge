@@ -6,11 +6,7 @@
 
 *2,394× 算力压缩 · `ROI-LightRAD` 轻量化前端 + `Dynamic-RAD ESKF` 物理动力学闭环 · RK3588 真机实测 63.5–71.5 FPS*
 
-[![Platform](https://img.shields.io/badge/Edge-RK3588%20NPU-00b894?style=flat-square)](#3-rk3588-真机端侧实测)
-[![Throughput](https://img.shields.io/badge/Speed-63.5~71.5%20FPS-0984e3?style=flat-square)](#3-rk3588-真机端侧实测)
-[![Compute](https://img.shields.io/badge/Compute-0.033%20GMAC%20(-2394%C3%97)-6c5ce7?style=flat-square)](#模型压缩与算子审计)
 [![RKNN](https://img.shields.io/badge/RKNN%202.3.2-0%20Blocked%20Ops-00cec9?style=flat-square)](#模型压缩与算子审计)
-[![ESKF](https://img.shields.io/badge/Backend-13--DoF%20SE(3)%20ESKF-fdcb6e?style=flat-square)](#核心架构与亮点)
 [![Python](https://img.shields.io/badge/Python-3.8%20%7C%203.12-3776ab?style=flat-square)](#快速开始)
 
 [架构总览](#-架构总览) · [核心亮点](#-核心亮点) · [实测结果](#-实测结果) · [项目结构](#-项目结构与分支规划) · [快速开始](#-快速开始) · [接口契约](#-冻结-onnx-接口契约) · [路线图](#-当前边界与路线图)
